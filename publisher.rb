@@ -27,10 +27,19 @@ class Publisher
       blob(sha)
     end
     previous = nil
-    12.times do
+    stale_reads = 0
+    16.times do
       pr = JSON.parse(github(@number))
       head = checked_head(pr)
-      raise 'GitHub rejected review commit. Check branch rules and permissions.' if head == previous
+      # The PR endpoint can lag behind the branch after a competing commit.
+      if head == previous
+        stale_reads += 1
+        raise 'GitHub rejected review commit. Check branch rules and permissions.' if stale_reads > 4
+
+        sleep(2**(stale_reads - 1) + rand)
+        next
+      end
+      stale_reads = 0
 
       changes = edits.against { |path| blob(blob_id(head, path)) }
       return if changes.empty? || commit(name, head, changes)

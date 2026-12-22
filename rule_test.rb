@@ -75,3 +75,21 @@ class EditsTest < Minitest::Test
     assert_equal "first\nthird\nfourth\n", prepare([CHANGE.merge('after' => '')]).against { SOURCE }.fetch('README.md')
   end
 end
+
+class ParallelReviewTest < Minitest::Test
+  def test_ten_reviews_of_one_revision_preserve_all_independent_fixes
+    source = (1..10).map { |i| "item #{i}\nseparator\n" }.join
+    patch = "@@ -0,0 +1,20 @@\n" + source.lines.map { |line| "+#{line}" }.join
+    file = { 'filename' => 'notes.md', 'sha' => 'original', 'patch' => patch }
+    reviews = (1..10).map do |i|
+      edit = { 'path' => 'notes.md', 'before' => "item #{i}", 'after' => "fixed #{i}" }
+      edits = Edits.new([file], [edit])
+      edits.prepare { source }
+      edits
+    end
+    final = reviews.reverse.reduce(source) do |head, edits|
+      edits.against { head }.fetch('notes.md')
+    end
+    assert_equal source.gsub('item', 'fixed'), final
+  end
+end
