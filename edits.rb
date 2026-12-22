@@ -11,7 +11,10 @@ class Edits
     @edits = edits.group_by { |edit| edit.fetch('path') }
     @edits.each_key do |path|
       @files.fetch(path)
-      raise 'Cannot edit repository configuration' if path.split('/').any? { |part| part.downcase.start_with?('.git') }
+      parts = path.downcase.split('/')
+      if parts.include?('.git') || (parts.include?('.github') && parts.last != 'readme.md')
+        raise 'Cannot edit repository configuration'
+      end
     end
   end
 

@@ -71,6 +71,17 @@ class EditsTest < Minitest::Test
     assert_raises(RuntimeError) { prepare.against { SOURCE.sub('second', 'incompatible') } }
   end
 
+  def test_github_readme_and_workflow_paths
+    readme = '.github/README.md'
+    workflow = '.github/workflows/ci.yml'
+    changes = Edits.new([FILE.merge('filename' => readme)], [CHANGE.merge('path' => readme)])
+    changes.prepare { SOURCE }
+    assert_equal [readme], changes.against { SOURCE }.keys
+    assert_raises(RuntimeError) do
+      Edits.new([FILE.merge('filename' => workflow)], [CHANGE.merge('path' => workflow)])
+    end
+  end
+
   def test_deletion
     assert_equal "first\nthird\nfourth\n", prepare([CHANGE.merge('after' => '')]).against { SOURCE }.fetch('README.md')
   end
