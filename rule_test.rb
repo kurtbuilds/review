@@ -11,22 +11,67 @@ class RuleTest < Minitest::Test
     refute rule.matches?('filename' => 'docs/OTHERREADME.md', 'additions' => 1)
   end
 
-  def test_diff_only_does_not_fetch_blobs_or_drop_markdown_separators
-    rule = Rule.new("---\npaths: ['*.md']\n---\nReview\n---\nMore instructions")
-    request = rule.request([{ 'filename' => 'a.md', 'patch' => '+new' }])
-    assert_includes request, "Review\n---\nMore instructions"
-    assert_includes request, '+new'
-    assert_raises(RuntimeError) { rule.request([{ 'filename' => 'a.md' }]) }
+  PR = { 'number' => 7, 'title' => 'Update', 'body' => 'sensitive description' }.freeze
+  FILE = { 'filename' => 'a.md', 'patch' => "@@ -1 +1,2 @@\n old\n+new", 'additions' => 1, 'sha' => 'blob' }.freeze
+  OTHER = FILE.merge('filename' => 'other.rs', 'patch' => '+unrelated').freeze
+
+  def rule(settings = '')
+    Rule.new("---\npaths: ['*.md']\n#{settings}\n---\nReview\n---\nMore instructions")
   end
 
-  def test_both_uses_the_exact_changed_blob
-    rule = Rule.new("---\npaths: ['*.md']\nscope: both\n---\nReview changes.")
-    file = { 'filename' => 'a.md', 'patch' => '+new', 'sha' => 'blob' }
-    request = rule.request([file]) do |sha|
+  def test_defaults
+    assert_equal 'commit', rule.action
+    request = rule.request(PR, [FILE, OTHER])
+    assert_includes request, "Review\n---\nMore instructions"
+    assert_includes request, '+new'
+    refute_includes request, 'unrelated'
+    refute_includes request, PR['body']
+    assert_raises(RuntimeError) { rule.request(PR, [FILE.merge('patch' => nil)]) }
+    assert_raises(RuntimeError) { rule('scope: both') }
+  end
+
+  def test_context_and_agent
+    selected = rule("agent: claude\nmodel: sonnet\naction: comment\ninclude_context: [pr_diff, matching_files, pr_description]")
+    assert_equal 'sonnet', selected.model
+    assert_equal 'comment', selected.action
+    request = selected.request(PR, [FILE, OTHER]) do |sha|
       assert_equal 'blob', sha
       "old\nnew"
     end
-    assert_includes request, '+new'
-    assert_includes request, "old\nnew"
+    assert_includes request, '+unrelated'
+    assert_includes request, PR['body']
+    assert_includes request, 'old\nnew'
+  end
+end
+
+require_relative 'publisher'
+
+class EditsTest < Minitest::Test
+  FILE = { 'filename' => 'README.md', 'sha' => 'blob', 'patch' => "@@ -1,2 +1,3 @@\n first\n+second\n third" }.freeze
+  CHANGE = { 'path' => 'README.md', 'before' => 'second', 'after' => 'corrected' }.freeze
+  SOURCE = "first\nsecond\nthird\nfourth\n".freeze
+
+  def prepare(edits = [CHANGE], source = SOURCE)
+    changes = Edits.new([FILE], edits)
+    changes.prepare { source }
+    changes
+  end
+
+  def test_rejects_unsafe_targets
+    assert_raises(KeyError) { prepare([CHANGE.merge('path' => 'other')]) }
+    assert_raises(RuntimeError) { prepare([CHANGE.merge('before' => 'first')]) }
+    assert_raises(RuntimeError) { prepare([CHANGE, CHANGE]) }
+    assert_raises(RuntimeError) { prepare([CHANGE], SOURCE + "second\n") }
+  end
+
+  def test_concurrent_changes
+    current = SOURCE.sub('fourth', 'new fourth')
+    assert_equal current.sub('second', 'corrected'), prepare.against { current }.fetch('README.md')
+    assert_empty prepare.against { SOURCE.sub('second', 'corrected') }
+    assert_raises(RuntimeError) { prepare.against { SOURCE.sub('second', 'incompatible') } }
+  end
+
+  def test_deletion
+    assert_equal "first\nthird\nfourth\n", prepare([CHANGE.merge('after' => '')]).against { SOURCE }.fetch('README.md')
   end
 end

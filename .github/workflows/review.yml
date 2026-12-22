@@ -15,7 +15,7 @@ jobs:
       rules: ${{ steps.match.outputs.rules }}
     steps:
       - id: match
-        uses: kurtbuilds/review@v1
+        uses: kurtbuilds/review@v2-rc
 
   review:
     needs: discover
@@ -24,13 +24,13 @@ jobs:
     runs-on: [self-hosted, review]
     timeout-minutes: 10
     permissions:
-      contents: read
+      contents: write
       pull-requests: write
     strategy:
       fail-fast: false
       matrix:
         rule: ${{ fromJSON(needs.discover.outputs.rules) }}
     steps:
-      - uses: kurtbuilds/review@v1
+      - uses: kurtbuilds/review@v2-rc
         with:
           rule: ${{ matrix.rule }}
