@@ -1,0 +1,22 @@
+name: Review pull request changes
+description: Discover applicable Markdown rules or run one selected review.
+inputs:
+  rule:
+    description: Rule filename without the .md extension. Omit to discover matching rules.
+    default: ''
+outputs:
+  rules:
+    description: JSON array of matching rule names
+    value: ${{ steps.review.outputs.rules }}
+runs:
+  using: composite
+  steps:
+    - id: review
+      shell: bash
+      env:
+        RULE: ${{ inputs.rule }}
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        cd "$RUNNER_TEMP"
+        ruby "$GITHUB_ACTION_PATH/review.rb"

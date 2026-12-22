@@ -1,0 +1,36 @@
+name: Code review
+
+on:
+  workflow_call:
+
+jobs:
+  discover:
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, review]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rules: ${{ steps.match.outputs.rules }}
+    steps:
+      - id: match
+        uses: kurtbuilds/review@v1
+
+  review:
+    needs: discover
+    if: needs.discover.outputs.rules != '[]'
+    name: Review ${{ matrix.rule }}
+    runs-on: [self-hosted, review]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        rule: ${{ fromJSON(needs.discover.outputs.rules) }}
+    steps:
+      - uses: kurtbuilds/review@v1
+        with:
+          rule: ${{ matrix.rule }}
