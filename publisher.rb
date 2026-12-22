@@ -81,7 +81,7 @@ class Publisher
               expectedHeadOid: head, message: { headline: "Apply #{name} review fixes" },
               fileChanges: { additions: additions } }
     body = JSON.generate(query: MUTATION, variables: { input: input })
-    output, status = Open3.capture3({ 'GH_TOKEN' => TOKEN }, 'gh', 'api', 'graphql', '--input', '-', stdin_data: body)
+    output, _stderr, status = Open3.capture3({ 'GH_TOKEN' => TOKEN }, 'gh', 'api', 'graphql', '--input', '-', stdin_data: body)
     return false unless status.success?
 
     oid = JSON.parse(output).dig('data', 'createCommitOnBranch', 'commit', 'oid')
