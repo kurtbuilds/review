@@ -2,7 +2,6 @@
 
 require 'json'
 require 'open3'
-require 'tmpdir'
 require_relative 'agent'
 require_relative 'rule'
 require_relative 'publisher'
@@ -32,19 +31,6 @@ end
 def changed_files
   files = JSON.parse(github("#{PR}/files?per_page=100", '--paginate', '--slurp')).flatten(1)
   files
-end
-
-# Passes the token through the environment, so that it is not stored in the
-# checkout that the agent can read.
-def checkout(dir, *revisions)
-  auth = Base64.strict_encode64("x-access-token:#{TOKEN}")
-  env = { 'GIT_CONFIG_COUNT' => '1', 'GIT_CONFIG_KEY_0' => 'http.extraHeader',
-          'GIT_CONFIG_VALUE_0' => "Authorization: Basic #{auth}" }
-  url = "#{ENV.fetch('GITHUB_SERVER_URL')}/#{ENV.fetch('GITHUB_REPOSITORY')}.git"
-  [%w[init -q], ['fetch', '-q', '--depth', '1', url, *revisions],
-   ['checkout', '-q', '--detach', revisions.last]].each do |args|
-    abort 'Checkout failed' unless system(env, 'git', *args, chdir: dir)
-  end
 end
 
 def snapshot
@@ -83,16 +69,17 @@ exit if matching.empty?
 
 paths = matching.map { |file| file.fetch('filename') }
 base = github("#{REPO}/compare/#{pr.dig('base', 'sha')}...#{head}?per_page=1", '--jq', '.merge_base_commit.sha').strip
-Dir.mktmpdir do |dir|
-  checkout(dir, base, head)
-  edits = Edits.new(dir, paths)
-  result = run_agent(rule, rule.request(base, paths), dir)
-  puts result
-  if rule.action == 'commit'
-    edits.collect
-    Publisher.new(pr, ENV.fetch('GITHUB_REPOSITORY'), PR).publish(name, edits) unless edits.empty?
-  elsif result != 'PASS'
-    body = JSON.generate(event: 'COMMENT', commit_id: head, body: "### #{name} (#{rule.agent})\n\n#{result}")
-    github("#{PR}/reviews", '--silent', '--input', '-', body: body)
-  end
+dir = ENV.fetch('GITHUB_WORKSPACE')
+checked_out, = Open3.capture2('git', 'rev-parse', 'HEAD', chdir: dir)
+abort 'PR changed after checkout. Rerun this check.' unless checked_out.strip == head
+
+edits = Edits.new(dir, paths)
+result = run_agent(rule, rule.request(base, paths), dir)
+puts result
+if rule.action == 'commit'
+  edits.collect
+  Publisher.new(pr, ENV.fetch('GITHUB_REPOSITORY'), PR).publish(name, edits) unless edits.empty?
+elsif result != 'PASS'
+  body = JSON.generate(event: 'COMMENT', commit_id: head, body: "### #{name} (#{rule.agent})\n\n#{result}")
+  github("#{PR}/reviews", '--silent', '--input', '-', body: body)
 end

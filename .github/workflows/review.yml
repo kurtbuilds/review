@@ -31,6 +31,11 @@ jobs:
       matrix:
         rule: ${{ fromJSON(needs.discover.outputs.rules) }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number }}/head
+          fetch-depth: 0
+          persist-credentials: false
       - uses: kurtbuilds/review@v3
         with:
           rule: ${{ matrix.rule }}

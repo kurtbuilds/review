@@ -18,7 +18,7 @@ def run_agent(rule, request, dir)
       args.push('--sandbox', commit ? 'workspace-write' : 'read-only', '--output-last-message', result)
     when 'claude'
       args = %w[claude -p --strict-mcp-config --no-session-persistence --setting-sources] << ''
-      args.push('--allowedTools', "Read,Glob,Grep,Bash(git diff:*),Bash(git show:*)#{',Edit' if commit}")
+      args.push('--allowedTools', "Read,Glob,Grep,Bash(git diff:*),Bash(git show:*),Bash(git log:*),Bash(git blame:*)#{',Edit' if commit}")
     end
     args.push('--model', rule.model) if rule.model
     args << '-' if rule.agent == 'codex'

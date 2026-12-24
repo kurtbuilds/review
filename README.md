@@ -26,7 +26,7 @@ jobs:
 ```
 
 The workflow accepts same-repository pull requests, including drafts. It reads
-trusted rules from the workflow revision. The agent works in a temporary
+trusted rules from the workflow revision. The agent works in a full
 checkout of the PR with its normal tools, in the CLI's sandbox. Later
 pushes do not trigger reviews. Rerun discovery and all jobs to pick up new
 rules that match a changed diff. Rerunning one check reviews the current
