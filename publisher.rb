@@ -21,11 +21,6 @@ class Publisher
   end
 
   def publish(name, edits)
-    edits.prepare do |path, sha|
-      raise 'Diff does not match reviewed revision' unless blob_id(@original, path) == sha
-
-      blob(sha)
-    end
     previous = nil
     stale_reads = 0
     16.times do

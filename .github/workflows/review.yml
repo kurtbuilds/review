@@ -15,7 +15,7 @@ jobs:
       rules: ${{ steps.match.outputs.rules }}
     steps:
       - id: match
-        uses: kurtbuilds/review@v2
+        uses: kurtbuilds/review@v3
 
   review:
     needs: discover
@@ -31,6 +31,6 @@ jobs:
       matrix:
         rule: ${{ fromJSON(needs.discover.outputs.rules) }}
     steps:
-      - uses: kurtbuilds/review@v2
+      - uses: kurtbuilds/review@v3
         with:
           rule: ${{ matrix.rule }}

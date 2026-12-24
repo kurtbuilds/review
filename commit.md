@@ -1,6 +1,4 @@
-Return only a JSON array of minimal, independent corrections. Each item has
-"path" (matching file path), "before" (one or more consecutive, unique, exact
-added lines without diff markers), and "after" (replacement lines, or an
-empty string to remove them). Quote whole lines, including indentation and
-list markers. Omit the final newline from both strings.
-Do not edit unchanged lines. If there is no safe correction, return PASS.
+Edit those files in place to fix each clear violation. Change only text that
+this pull request added, and do not restore text that it removed. Do not reword
+text only for style. Leave the files alone if there is no clear violation. Do
+not edit other files or commit. Finish with a one-line summary.

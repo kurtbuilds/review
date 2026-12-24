@@ -3,8 +3,12 @@
 require 'json'
 require 'open3'
 require 'tmpdir'
+require_relative 'agent'
 require_relative 'rule'
 require_relative 'publisher'
+
+# The runner's locale can be unset, which makes Ruby read text as US-ASCII.
+Encoding.default_external = Encoding::UTF_8
 
 TOKEN = ENV.delete('GH_TOKEN')
 REPO = "repos/#{ENV.fetch('GITHUB_REPOSITORY')}"
@@ -30,28 +34,16 @@ def changed_files
   files
 end
 
-def review_changes(rule, request)
-  agent = rule.agent
-  env = ENV.to_h.slice('HOME', 'PATH', 'LANG', 'TMPDIR', 'USER', 'LOGNAME')
-  Dir.mktmpdir do |dir|
-    case agent
-    when 'codex'
-      args = %w[codex exec --ignore-user-config --ephemeral --skip-git-repo-check
-                --sandbox read-only --disable shell_tool --disable unified_exec
-                --disable multi_agent --disable plugins -c web_search="disabled"
-                -c approval_policy="never" -c model_reasoning_effort="low"
-                --json --output-last-message findings.md]
-    when 'claude'
-      args = ['claude', '-p', '--tools', '', '--strict-mcp-config',
-              '--setting-sources', '', '--no-session-persistence']
-    end
-    args.concat(['--model', rule.model]) if rule.model
-    args << '-' if agent == 'codex'
-    output, status = Open3.capture2(env, *args, stdin_data: request, chdir: dir, unsetenv_others: true)
-    abort "#{agent} review failed" unless status.success?
-    output = File.read(File.join(dir, 'findings.md')) if agent == 'codex'
-    abort "#{agent} returned no findings or PASS" if output.strip.empty?
-    output.strip
+# Passes the token through the environment, so that it is not stored in the
+# checkout that the agent can read.
+def checkout(dir, *revisions)
+  auth = Base64.strict_encode64("x-access-token:#{TOKEN}")
+  env = { 'GIT_CONFIG_COUNT' => '1', 'GIT_CONFIG_KEY_0' => 'http.extraHeader',
+          'GIT_CONFIG_VALUE_0' => "Authorization: Basic #{auth}" }
+  url = "#{ENV.fetch('GITHUB_SERVER_URL')}/#{ENV.fetch('GITHUB_REPOSITORY')}.git"
+  [%w[init -q], ['fetch', '-q', '--depth', '1', url, *revisions],
+   ['checkout', '-q', '--detach', revisions.last]].each do |args|
+    abort 'Checkout failed' unless system(env, 'git', *args, chdir: dir)
   end
 end
 
@@ -89,17 +81,18 @@ head = pr.fetch('head').fetch('sha')
 matching = files.select { |file| rule.matches?(file) }
 exit if matching.empty?
 
-request = rule.request(pr, files) do |sha|
-  github("#{REPO}/git/blobs/#{sha}", '-H', 'Accept: application/vnd.github.raw+json')
-end
-findings = review_changes(rule, request)
-exit if findings == 'PASS'
-if rule.action == 'commit'
-  corrections = JSON.parse(findings)
-  exit if corrections == []
-  edits = Edits.new(matching, corrections)
-  Publisher.new(pr, ENV.fetch('GITHUB_REPOSITORY'), PR).publish(name, edits)
-else
-  body = JSON.generate(event: 'COMMENT', commit_id: head, body: "### #{name} (#{rule.agent})\n\n#{findings}")
-  github("#{PR}/reviews", '--silent', '--input', '-', body: body)
+paths = matching.map { |file| file.fetch('filename') }
+base = github("#{REPO}/compare/#{pr.dig('base', 'sha')}...#{head}?per_page=1", '--jq', '.merge_base_commit.sha').strip
+Dir.mktmpdir do |dir|
+  checkout(dir, base, head)
+  edits = Edits.new(dir, paths)
+  result = run_agent(rule, rule.request(base, paths), dir)
+  puts result
+  if rule.action == 'commit'
+    edits.collect
+    Publisher.new(pr, ENV.fetch('GITHUB_REPOSITORY'), PR).publish(name, edits) unless edits.empty?
+  elsif result != 'PASS'
+    body = JSON.generate(event: 'COMMENT', commit_id: head, body: "### #{name} (#{rule.agent})\n\n#{result}")
+    github("#{PR}/reviews", '--silent', '--input', '-', body: body)
+  end
 end
