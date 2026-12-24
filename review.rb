@@ -39,7 +39,7 @@ def review_changes(rule, request)
       args = %w[codex exec --ignore-user-config --ephemeral --skip-git-repo-check
                 --sandbox read-only --disable shell_tool --disable unified_exec
                 --disable multi_agent --disable plugins -c web_search="disabled"
-                -c approval_policy="never"
+                -c approval_policy="never" -c model_reasoning_effort="low"
                 --json --output-last-message findings.md]
     when 'claude'
       args = ['claude', '-p', '--tools', '', '--strict-mcp-config',

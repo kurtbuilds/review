@@ -52,6 +52,7 @@ control flow. Preserve operational constraints.
   case-sensitive Ruby file globs. A leading `**/` also matches the root.
 - `agent` accepts `codex` (default) or `claude`. Optional `model` is passed to
   the selected CLI as `--model`. Omit it to use that CLI's default.
+  Codex runs with low reasoning effort.
 - `include_context` accepts a list. Choose `matching_diff` (default),
   `matching_files` for full matching files, or `pr_diff` for all changed
   files. Combine them as needed. Add `pr_description` for the PR body.
