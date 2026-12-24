@@ -32,11 +32,7 @@ class Edits
           raise 'Expected exact text replacements'
         end
 
-        target = before.lines.map(&:chomp)
-        indices = lines.each_index.select { |i| lines[i, target.size].map(&:chomp) == target }
-        raise 'Edit must identify a unique block of lines' unless indices.size == 1
-
-        range = indices.first...(indices.first + target.size)
+        range, after = locate(lines.map(&:chomp), before, after)
         unless range.all? { |i| added.delete(i) == lines[i].chomp }
           raise 'Edit overlaps another edit or touches unchanged text'
         end
@@ -60,6 +56,31 @@ class Edits
   end
 
   private
+
+  # Agents sometimes quote part of a line, such as a list item without its
+  # marker, or change its whitespace. Widen such an edit to whole lines.
+  def locate(lines, before, after)
+    target = before.lines.map(&:chomp)
+    indices = lines.each_index.select { |i| lines[i, target.size] == target }
+    return [indices.first...(indices.first + target.size), after] if indices.size == 1
+
+    text = lines.join("\n")
+    words = before.split
+    quote = Regexp.new(words.map { |word| Regexp.escape(word) }.join('\s+'))
+    match = quote.match(text) unless words.empty?
+    unless match && !quote.match?(text, match.begin(0) + 1)
+      raise "Edit must identify a unique block of text: #{before.dump}"
+    end
+
+    first = match.pre_match.count("\n")
+    range = first...(first + match[0].count("\n") + 1)
+    replacement = match.pre_match[/[^\n]*\z/] + after.strip + match.post_match[/\A[^\n]*/]
+    if after.strip.empty?
+      # Do not leave a bare list marker behind.
+      replacement = replacement.match?(/[[:alpha:]]/) ? replacement.rstrip : ''
+    end
+    [range, replacement]
+  end
 
   def added_lines(patch)
     index = nil

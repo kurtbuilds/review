@@ -82,6 +82,22 @@ class EditsTest < Minitest::Test
     end
   end
 
+  def test_partial_line_quotes_keep_the_rest_of_the_line
+    source = "- One rule, and\n  another.\nKeep this. Drop\nthat.\n"
+    file = FILE.merge('patch' => "@@ -0,0 +1,4 @@\n" + source.lines.map { |line| "+#{line}" }.join)
+    apply = lambda do |before, after|
+      edits = Edits.new([file], [CHANGE.merge('before' => before, 'after' => after)])
+      edits.prepare { source }
+      edits.against { source }.fetch('README.md')
+    end
+    assert_equal "- One rule.\nKeep this. Drop\nthat.\n", apply.call("One rule, and\n  another.", 'One rule.')
+    assert_equal "Keep this. Drop\nthat.\n", apply.call("One rule, and\n  another.", '')
+    assert_equal "- One rule, and\n  another.\nKeep this.\n", apply.call("Drop\nthat.", '')
+    assert_equal "- One rule.\nKeep this. Drop\nthat.\n", apply.call("- One rule, and\n   another.", '- One rule.')
+    assert_raises(RuntimeError) { apply.call('th', '') }
+    assert_raises(RuntimeError) { prepare([CHANGE.merge('before' => 'irst')]) }
+  end
+
   def test_deletion
     assert_equal "first\nthird\nfourth\n", prepare([CHANGE.merge('after' => '')]).against { SOURCE }.fetch('README.md')
   end

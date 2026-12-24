@@ -39,6 +39,7 @@ def review_changes(rule, request)
       args = %w[codex exec --ignore-user-config --ephemeral --skip-git-repo-check
                 --sandbox read-only --disable shell_tool --disable unified_exec
                 --disable multi_agent --disable plugins -c web_search="disabled"
+                -c approval_policy="never"
                 --json --output-last-message findings.md]
     when 'claude'
       args = ['claude', '-p', '--tools', '', '--strict-mcp-config',
@@ -94,7 +95,9 @@ end
 findings = review_changes(rule, request)
 exit if findings == 'PASS'
 if rule.action == 'commit'
-  edits = Edits.new(matching, JSON.parse(findings))
+  corrections = JSON.parse(findings)
+  exit if corrections == []
+  edits = Edits.new(matching, corrections)
   Publisher.new(pr, ENV.fetch('GITHUB_REPOSITORY'), PR).publish(name, edits)
 else
   body = JSON.generate(event: 'COMMENT', commit_id: head, body: "### #{name} (#{rule.agent})\n\n#{findings}")
