@@ -54,9 +54,12 @@ if name.empty?
   entries = JSON.parse(github("#{RULES}?ref=#{REF}"))
   names = entries.select { |entry| entry['type'] == 'file' && entry['name'].end_with?('.md') }
                  .map { |entry| entry['name'].delete_suffix('.md') }
+  commits = JSON.parse(github("#{PR}/commits?per_page=100", '--paginate', '--slurp')).flatten(1)
+  authors = pr_agents(pr, commits)
+  puts "Authors: #{authors.empty? ? 'unknown' : authors.join(', ')}"
   matches = names.select do |id|
     rule = read_rule(id)
-    files.any? { |file| rule.matches?(file) }
+    rule.reviews?(authors) && files.any? { |file| rule.matches?(file) }
   end
   File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') { |out| out.puts "rules=#{JSON.generate(matches)}" }
   exit

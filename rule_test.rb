@@ -24,6 +24,37 @@ class RuleTest < Minitest::Test
     refute_match(/\{\w+\}/, request)
     assert_includes rule('action: comment').request('abc123', ['README.md']), 'PASS'
     assert_raises(RuntimeError) { rule('scope: both') }
+    assert_raises(RuntimeError) { rule('agent: agy') }
+    assert_raises(RuntimeError) { rule('effort: extreme') }
+    assert_equal 'low', rule.effort
+    assert_nil rule('agent: claude').effort
+  end
+
+  def test_cross_review_skips_own_agent
+    codex = rule("agent: codex\ncross_review: true")
+    refute codex.reviews?(%w[claude codex])
+    assert codex.reviews?(%w[claude])
+    assert codex.reviews?([])
+    assert rule('agent: codex').reviews?(%w[codex])
+  end
+end
+
+class AuthorTest < Minitest::Test
+  def commit(name, message = 'Change')
+    { 'commit' => { 'author' => { 'name' => name }, 'committer' => { 'name' => 'GitHub' }, 'message' => message } }
+  end
+
+  def test_pr_agents
+    pr = { 'head' => { 'ref' => 'shape-before-code' }, 'body' => '' }
+    assert_empty pr_agents(pr, [commit('Kurt Wolf')])
+    assert_equal %w[codex], pr_agents(pr.merge('head' => { 'ref' => 'codex/fix' }), [commit('admin')])
+    assert_equal %w[agy], pr_agents(pr, [commit('Kurt Wolf (via agy)')])
+    assert_equal %w[claude], pr_agents(pr, [commit('Kurt Wolf', "Fix\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>")])
+    assert_equal %w[claude], pr_agents(pr.merge('body' => "🤖 Generated with [Claude Code](https://claude.com/claude-code)"), [])
+    assert_empty pr_agents(pr.merge('head' => { 'ref' => 'kurt/fix' }), [])
+    # A Claude PR with a Codex commit is skipped by both agents' cross reviews.
+    mixed = pr_agents(pr.merge('head' => { 'ref' => 'claude/fix' }), [commit('Kurt Wolf (via Codex)')])
+    assert_equal %w[claude codex], mixed.sort
   end
 end
 

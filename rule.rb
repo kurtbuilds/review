@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
 require 'yaml'
+require_relative 'author'
 
 class Rule
-  attr_reader :agent, :action, :model
+  attr_reader :agent, :action, :model, :effort
 
   def initialize(markdown)
     prefix, header, @prompt = markdown.split(/^---[ \t]*\r?$/, 3)
@@ -12,7 +13,7 @@ class Rule
     config = YAML.safe_load(header)
     raise 'Expected a YAML mapping' unless config.is_a?(Hash)
 
-    unknown = config.keys - %w[paths agent model action]
+    unknown = config.keys - %w[paths agent model effort action cross_review]
     raise "Unknown settings: #{unknown.join(', ')}" unless unknown.empty?
 
     @paths = config.fetch('paths')
@@ -22,12 +23,22 @@ class Rule
 
     @agent = config.fetch('agent', 'codex')
     @model = config.fetch('model', nil)
+    @effort = config.fetch('effort', @agent == 'codex' ? 'low' : nil)
     @action = config.fetch('action', 'commit')
-    raise 'Expected codex or claude' unless %w[codex claude].include?(@agent)
+    @cross_review = config.fetch('cross_review', false)
+    raise 'Expected codex, claude or agy' unless AGENTS.include?(@agent)
     raise 'Expected commit or comment' unless %w[commit comment].include?(@action)
+    raise 'agy has no read-only mode, so it accepts only action: comment' if @agent == 'agy' && @action == 'commit'
+    raise 'Expected low, medium, high, xhigh or max' unless [nil, *%w[low medium high xhigh max]].include?(@effort)
+    raise 'Expected cross_review: true or false' unless [true, false].include?(@cross_review)
     if config.key?('model') && !(@model.is_a?(String) && @model.match?(/\A[a-zA-Z0-9][a-zA-Z0-9._:-]*\z/))
       raise 'Expected a model ID'
     end
+  end
+
+  # A cross-review rule skips pull requests that its own agent helped write.
+  def reviews?(authors)
+    !(@cross_review && authors.include?(@agent))
   end
 
   def matches?(file)

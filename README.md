@@ -50,9 +50,16 @@ control flow. Preserve operational constraints.
 
 - `paths` selects files with added lines. Patterns are repository-relative,
   case-sensitive Ruby file globs. A leading `**/` also matches the root.
-- `agent` accepts `codex` (default) or `claude`. Optional `model` is passed to
-  the selected CLI as `--model`. Omit it to use that CLI's default.
-  Codex runs with low reasoning effort.
+- `agent` accepts `codex` (default), `claude`, or `agy`. Optional `model` is
+  passed to the selected CLI as `--model`. Omit it to use that CLI's default.
+  agy has no read-only mode, so it accepts only `action: comment`.
+- `effort` accepts `low`, `medium`, `high`, `xhigh`, or `max`. Codex defaults
+  to `low`; the other CLIs default to their own setting.
+- `cross_review: true` skips pull requests that the rule's own agent helped
+  write. The workflow finds authors from the branch prefix (`claude/`,
+  `codex/`, `agy/`), a commit author or committer name such as
+  `Kurt Wolf (via Codex)`, and Claude Code's `Co-Authored-By` trailer or PR
+  footer. If no clue names an agent, every rule runs.
 - `action` accepts `commit` (default) or `comment` for advisory PR reviews.
   Write the review criteria in the prompt. The workflow supplies response
   instructions. Clean checks stay silent.
