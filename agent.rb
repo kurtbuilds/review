@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'open3'
+require 'shellwords'
 require 'tmpdir'
 
 # Runs the rule's CLI in a checkout with its normal tools. The environment has
@@ -21,17 +22,29 @@ def run_agent(rule, request, dir)
       args.push('--allowedTools', "Read,Glob,Grep,Bash(git diff:*),Bash(git show:*),Bash(git log:*),Bash(git blame:*)#{',Edit' if commit}")
       args.push('--effort', rule.effort) if rule.effort
     when 'agy'
-      # agy edits files even with --sandbox, so Rule allows it only for
-      # comments; edits stay in the throwaway checkout. -p takes the prompt as
-      # its value, so it goes last.
+      # agy has no read-only mode. For comment rules, edits stay in the
+      # throwaway checkout.
       args = %w[agy --sandbox]
-      args.push('--effort', rule.effort) if rule.effort
+      # agy lists each effort level as its own model, such as
+      # gemini-4-neon-medium.
+      if rule.model
+        model = [rule.model, rule.effort].compact.join('-')
+        # agy hangs instead of failing on an unknown model.
+        listing, = Open3.capture2(env, 'agy', 'models', unsetenv_others: true)
+        models = listing.lines.select { |line| line.include?("\t") }.map { |line| line.split("\t").first }
+        abort "agy has no model #{model}. Expected one of:\n#{models.join("\n")}" unless models.include?(model)
+        args.push('--model', model)
+      elsif rule.effort
+        args.push('--effort', rule.effort)
+      end
     end
-    args.push('--model', rule.model) if rule.model
+    args.push('--model', rule.model) if rule.model && rule.agent != 'agy'
     args << '-' if rule.agent == 'codex'
+    puts "Command: #{args.shelljoin}"
+    # agy's -p takes the prompt as its value; the other CLIs read stdin.
     args.push('-p', request) if rule.agent == 'agy'
     output, status = Open3.capture2(env, *args, stdin_data: rule.agent == 'agy' ? '' : request, chdir: dir, unsetenv_others: true)
-    abort "#{rule.agent} review failed" unless status.success?
+    abort "#{rule.agent} exited with #{status.exitstatus}. Output:\n#{output}" unless status.success?
     output = File.read(result) if rule.agent == 'codex'
     abort "#{rule.agent} returned no result" if output.strip.empty?
     output.strip

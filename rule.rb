@@ -4,7 +4,10 @@ require 'yaml'
 require_relative 'author'
 
 class Rule
-  attr_reader :agent, :action, :model, :effort
+  SETTINGS = %w[paths agent model effort action skip_authors].freeze
+  EFFORTS = %w[low medium high xhigh max].freeze
+
+  attr_reader :agent, :action, :model, :effort, :skip_authors
 
   def initialize(markdown)
     prefix, header, @prompt = markdown.split(/^---[ \t]*\r?$/, 3)
@@ -13,8 +16,8 @@ class Rule
     config = YAML.safe_load(header)
     raise 'Expected a YAML mapping' unless config.is_a?(Hash)
 
-    unknown = config.keys - %w[paths agent model effort action cross_review]
-    raise "Unknown settings: #{unknown.join(', ')}" unless unknown.empty?
+    unknown = config.keys - SETTINGS
+    raise "Unknown settings: #{unknown.join(', ')}. Expected #{SETTINGS.join(', ')}" unless unknown.empty?
 
     @paths = config.fetch('paths')
     unless @paths.is_a?(Array) && !@paths.empty? && @paths.all? { |p| p.is_a?(String) && !p.empty? }
@@ -25,20 +28,20 @@ class Rule
     @model = config.fetch('model', nil)
     @effort = config.fetch('effort', @agent == 'codex' ? 'low' : nil)
     @action = config.fetch('action', 'commit')
-    @cross_review = config.fetch('cross_review', false)
-    raise 'Expected codex, claude or agy' unless AGENTS.include?(@agent)
-    raise 'Expected commit or comment' unless %w[commit comment].include?(@action)
-    raise 'agy has no read-only mode, so it accepts only action: comment' if @agent == 'agy' && @action == 'commit'
-    raise 'Expected low, medium, high, xhigh or max' unless [nil, *%w[low medium high xhigh max]].include?(@effort)
-    raise 'Expected cross_review: true or false' unless [true, false].include?(@cross_review)
+    @skip_authors = config.fetch('skip_authors', [])
+    raise "Unknown agent #{@agent}. Expected #{AGENTS.join(', ')}" unless AGENTS.include?(@agent)
+    raise "Unknown action #{@action}. Expected commit, comment" unless %w[commit comment].include?(@action)
+    raise "Unknown effort #{@effort}. Expected #{EFFORTS.join(', ')}" unless @effort.nil? || EFFORTS.include?(@effort)
+    unless @skip_authors.is_a?(Array) && (@skip_authors - AGENTS).empty?
+      raise "Unknown skip_authors #{@skip_authors.inspect}. Expected a list of #{AGENTS.join(', ')}"
+    end
     if config.key?('model') && !(@model.is_a?(String) && @model.match?(/\A[a-zA-Z0-9][a-zA-Z0-9._:-]*\z/))
-      raise 'Expected a model ID'
+      raise "Invalid model #{@model.inspect}. Expected a model ID such as gpt-6.3-astra, claude-opus-5-5, or gemini-4-neon"
     end
   end
 
-  # A cross-review rule skips pull requests that its own agent helped write.
-  def reviews?(authors)
-    !(@cross_review && authors.include?(@agent))
+  def skips?(authors)
+    (@skip_authors & authors).any?
   end
 
   def matches?(file)

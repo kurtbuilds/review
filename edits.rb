@@ -31,6 +31,10 @@ class Edits
     @changes.empty?
   end
 
+  def paths
+    @changes.keys
+  end
+
   def against
     @changes.each_with_object({}) do |(path, (base, proposed)), result|
       current = yield path
