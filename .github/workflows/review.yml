@@ -15,7 +15,7 @@ jobs:
       rules: ${{ steps.match.outputs.rules }}
     steps:
       - id: match
-        uses: kurtbuilds/review@v3
+        uses: kurtbuilds/review@v4
 
   review:
     needs: discover
@@ -36,6 +36,6 @@ jobs:
           ref: refs/pull/${{ github.event.pull_request.number }}/head
           fetch-depth: 0
           persist-credentials: false
-      - uses: kurtbuilds/review@v3
+      - uses: kurtbuilds/review@v4
         with:
           rule: ${{ matrix.rule }}

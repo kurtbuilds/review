@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   review:
-    uses: kurtbuilds/review/.github/workflows/review.yml@v3
+    uses: kurtbuilds/review/.github/workflows/review.yml@v4
 ```
 
 The workflow accepts same-repository pull requests, including drafts. It reads
