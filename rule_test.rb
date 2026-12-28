@@ -48,11 +48,12 @@ class AuthorTest < Minitest::Test
     pr = { 'head' => { 'ref' => 'shape-before-code' }, 'body' => '' }
     assert_empty pr_agents(pr, [commit('Kurt Wolf')])
     assert_equal %w[codex], pr_agents(pr.merge('head' => { 'ref' => 'codex/fix' }), [commit('admin')])
-    assert_equal %w[agy], pr_agents(pr, [commit('Kurt Wolf (via agy)')])
+    assert_equal %w[codex], pr_agents(pr, [commit('Codex')])
+    assert_equal %w[agy], pr_agents(pr, [commit('Kurt Wolf', "Fix\n\nCo-Authored-By: Gemini <gemini@agent.invalid>")])
     assert_equal %w[claude], pr_agents(pr, [commit('Kurt Wolf', "Fix\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>")])
     assert_equal %w[claude], pr_agents(pr.merge('body' => "🤖 Generated with [Claude Code](https://claude.com/claude-code)"), [])
-    assert_empty pr_agents(pr.merge('head' => { 'ref' => 'kurt/fix' }), [])
-    mixed = pr_agents(pr.merge('head' => { 'ref' => 'claude/fix' }), [commit('Kurt Wolf (via Codex)')])
+    assert_empty pr_agents(pr.merge('head' => { 'ref' => 'kurt/fix' }), [commit('Kurt Wolf', "Fix\n\nCo-Authored-By: Dana <d@x>")])
+    mixed = pr_agents(pr.merge('head' => { 'ref' => 'claude/fix' }), [commit('Codex')])
     assert_equal %w[claude codex], mixed.sort
   end
 end

@@ -2,16 +2,19 @@
 
 AGENTS = %w[claude codex agy].freeze
 
-# Returns the agents that left a mark on the pull request: a branch prefix such
-# as `codex/`, a commit name such as `Kurt Wolf (via Codex)`, or Claude Code's
-# commit trailer or PR footer. Empty means no clue names an agent.
+# Maps the name an agent signs commits with to the CLI that `agent` names.
+# agy signs as Gemini.
+SIGNATURES = { 'claude' => 'claude', 'codex' => 'codex', 'gemini' => 'agy', 'agy' => 'agy' }.freeze
+
+# Returns the agents that wrote part of the pull request. Clues: the branch
+# prefix, each commit's author name, Co-Authored-By trailers, and Claude
+# Code's PR footer. Empty means no clue names an agent.
 def pr_agents(pr, commits)
   marks = [pr.dig('head', 'ref')[%r{\A(\w+)/}, 1]]
   commits.each do |commit|
-    names = %w[author committer].map { |role| commit.dig('commit', role, 'name') }
-    marks.concat(names.map { |name| name.to_s[/\(via (\w+)/i, 1] })
-    marks << 'claude' if commit.dig('commit', 'message').match?(/^Co-Authored-By: Claude/i)
+    marks << commit.dig('commit', 'author', 'name').to_s[/\A\w+/]
+    marks.concat(commit.dig('commit', 'message').scan(/^Co-Authored-By: (\w+)/i).flatten)
   end
   marks << 'claude' if pr['body'].to_s.include?('Generated with [Claude Code]')
-  marks.compact.map(&:downcase).uniq & AGENTS
+  marks.compact.map { |mark| SIGNATURES[mark.downcase] }.compact.uniq
 end

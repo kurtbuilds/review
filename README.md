@@ -60,10 +60,10 @@ control flow. Preserve operational constraints.
 - `skip_authors` lists agents (`claude`, `codex`, `agy`) whose pull requests
   the rule skips. For example, `skip_authors: [codex]` keeps a Codex rule off
   Codex pull requests. The workflow finds authors from the branch prefix
-  (`claude/`, `codex/`, `agy/`), a commit author or committer name such as
-  `Kurt Wolf (via Codex)`, and Claude Code's `Co-Authored-By` trailer or PR
-  footer. A pull request can have several authors. If no clue names an agent,
-  no rule skips it.
+  (`claude/`, `codex/`, `agy/`), each commit's author name (`Claude`,
+  `Codex`, `Gemini`), `Co-Authored-By` trailers with those names, and Claude
+  Code's PR footer. agy signs as `Gemini`. A pull request can have several
+  authors. If no clue names an agent, no rule skips it.
 - `action` accepts `commit` (default) or `comment` for advisory PR reviews.
   Write the review criteria in the prompt. The workflow supplies response
   instructions. Clean checks stay silent.
