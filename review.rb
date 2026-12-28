@@ -54,9 +54,20 @@ if name.empty?
   entries = JSON.parse(github("#{RULES}?ref=#{REF}"))
   names = entries.select { |entry| entry['type'] == 'file' && entry['name'].end_with?('.md') }
                  .map { |entry| entry['name'].delete_suffix('.md') }
+  commits = JSON.parse(github("#{PR}/commits?per_page=100", '--paginate', '--slurp')).flatten(1)
+  agents = pr_agents(pr, commits)
+  puts "PR ##{pr.fetch('number')}: #{pr.fetch('title')}"
+  puts "Branch: #{pr.dig('head', 'ref')}, #{commits.size} commits, #{files.size} files"
+  puts "PR from agents: #{agents.empty? ? 'none found' : agents.join(', ')}"
   matches = names.select do |id|
     rule = read_rule(id)
-    files.any? { |file| rule.matches?(file) }
+    skipped = rule.skipped_agents(agents)
+    status = if skipped.any? then "skip: PR from #{skipped.join(', ')}"
+             elsif files.none? { |file| rule.matches?(file) } then 'skip: no matching files'
+             else 'run'
+             end
+    puts "  #{id}: #{status}"
+    status == 'run'
   end
   File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') { |out| out.puts "rules=#{JSON.generate(matches)}" }
   exit
@@ -73,13 +84,25 @@ dir = ENV.fetch('GITHUB_WORKSPACE')
 checked_out, = Open3.capture2('git', 'rev-parse', 'HEAD', chdir: dir)
 abort 'PR changed after checkout. Rerun this check.' unless checked_out.strip == head
 
+puts "PR ##{pr.fetch('number')}: #{pr.fetch('title')}"
+puts "Rule: #{name} (#{rule.agent}, model #{rule.model || 'default'}, effort #{rule.effort || 'default'}, #{rule.action})"
+puts "Diff: #{base[0, 12]}..#{head[0, 12]}"
+puts "Files:", paths.map { |path| "  #{path}" }
+request = rule.request(base, paths)
+puts '::group::Prompt', request, '::endgroup::'
 edits = Edits.new(dir, paths)
-result = run_agent(rule, rule.request(base, paths), dir)
-puts result
+started = Time.now
+result = run_agent(rule, request, dir)
+puts "Agent finished in #{(Time.now - started).round}s"
+puts '::group::Result', result, '::endgroup::'
 if rule.action == 'commit'
   edits.collect
+  puts edits.empty? ? 'No edits' : "Edited: #{edits.paths.join(', ')}"
   Publisher.new(pr, ENV.fetch('GITHUB_REPOSITORY'), PR).publish(name, edits) unless edits.empty?
 elsif result != 'PASS'
   body = JSON.generate(event: 'COMMENT', commit_id: head, body: "### #{name} (#{rule.agent})\n\n#{result}")
   github("#{PR}/reviews", '--silent', '--input', '-', body: body)
+  puts 'Posted review comment'
+else
+  puts 'PASS: no comment'
 end

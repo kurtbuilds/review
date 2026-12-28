@@ -24,6 +24,40 @@ class RuleTest < Minitest::Test
     refute_match(/\{\w+\}/, request)
     assert_includes rule('action: comment').request('abc123', ['README.md']), 'PASS'
     assert_raises(RuntimeError) { rule('scope: both') }
+    assert_raises(RuntimeError) { rule('skip: {agent: [gemini]}') }
+    assert_raises(RuntimeError) { rule('skip: {user: [dana]}') }
+    assert_raises(RuntimeError) { rule('skip: [codex]') }
+    assert_raises(RuntimeError) { rule('effort: extreme') }
+    assert_equal 'low', rule.effort
+    assert_nil rule('agent: claude').effort
+  end
+
+  def test_skip_agent
+    assert_equal %w[codex], rule('skip: {agent: codex}').skipped_agents(%w[codex])
+    codex = rule("skip:\n  agent: [codex]")
+    assert_equal %w[codex], codex.skipped_agents(%w[claude codex])
+    assert_empty codex.skipped_agents(%w[claude])
+    assert_empty codex.skipped_agents([])
+    assert_empty rule.skipped_agents(%w[codex])
+  end
+end
+
+class AuthorTest < Minitest::Test
+  def commit(name, message = 'Change')
+    { 'commit' => { 'author' => { 'name' => name }, 'committer' => { 'name' => 'GitHub' }, 'message' => message } }
+  end
+
+  def test_pr_agents
+    pr = { 'head' => { 'ref' => 'shape-before-code' }, 'body' => '' }
+    assert_empty pr_agents(pr, [commit('Kurt Wolf')])
+    assert_equal %w[codex], pr_agents(pr.merge('head' => { 'ref' => 'codex/fix' }), [commit('admin')])
+    assert_equal %w[codex], pr_agents(pr, [commit('Codex')])
+    assert_equal %w[agy], pr_agents(pr, [commit('Kurt Wolf', "Fix\n\nCo-Authored-By: Gemini <gemini@agent.invalid>")])
+    assert_equal %w[claude], pr_agents(pr, [commit('Kurt Wolf', "Fix\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>")])
+    assert_equal %w[claude], pr_agents(pr.merge('body' => "🤖 Generated with [Claude Code](https://claude.com/claude-code)"), [])
+    assert_empty pr_agents(pr.merge('head' => { 'ref' => 'kurt/fix' }), [commit('Kurt Wolf', "Fix\n\nCo-Authored-By: Dana <d@x>")])
+    mixed = pr_agents(pr.merge('head' => { 'ref' => 'claude/fix' }), [commit('Codex')])
+    assert_equal %w[claude codex], mixed.sort
   end
 end
 

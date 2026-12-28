@@ -50,9 +50,20 @@ control flow. Preserve operational constraints.
 
 - `paths` selects files with added lines. Patterns are repository-relative,
   case-sensitive Ruby file globs. A leading `**/` also matches the root.
-- `agent` accepts `codex` (default) or `claude`. Optional `model` is passed to
-  the selected CLI as `--model`. Omit it to use that CLI's default.
-  Codex runs with low reasoning effort.
+- `agent` accepts `codex` (default), `claude`, or `agy`. Optional `model` is
+  passed to the selected CLI as `--model`. Omit it to use that CLI's default.
+  agy has no read-only mode. For comment rules its edits are discarded. agy
+  lists each effort as its own model, so the action joins them:
+  `model: gemini-4-neon` with `effort: medium` runs `gemini-4-neon-medium`.
+- `effort` accepts `low`, `medium`, `high`, `xhigh`, or `max`. Codex defaults
+  to `low`; the other CLIs default to their own setting.
+- `skip: {agent: [...]}` lists agents (`claude`, `codex`, `agy`) whose pull
+  requests the rule skips. One agent can be given without a list. For
+  example, `skip: {agent: codex}` keeps a Codex rule off Codex pull requests. The workflow finds agents from the
+  branch prefix (`claude/`, `codex/`, `agy/`), each commit's author name
+  (`Claude`, `Codex`, `Gemini`), `Co-Authored-By` trailers with those names,
+  and Claude Code's PR footer. agy signs as `Gemini`. A pull request can come from
+  several agents. If no clue names an agent, no rule skips it.
 - `action` accepts `commit` (default) or `comment` for advisory PR reviews.
   Write the review criteria in the prompt. The workflow supplies response
   instructions. Clean checks stay silent.

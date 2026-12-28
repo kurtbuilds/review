@@ -22,7 +22,7 @@ jobs:
     if: needs.discover.outputs.rules != '[]'
     name: Review ${{ matrix.rule }}
     runs-on: [self-hosted, review]
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
       pull-requests: write
