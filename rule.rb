@@ -4,10 +4,10 @@ require 'yaml'
 require_relative 'author'
 
 class Rule
-  SETTINGS = %w[paths agent model effort action skip_authors].freeze
+  SETTINGS = %w[paths agent model effort action skip_prs_from_agents].freeze
   EFFORTS = %w[low medium high xhigh max].freeze
 
-  attr_reader :agent, :action, :model, :effort, :skip_authors
+  attr_reader :agent, :action, :model, :effort, :skip_prs_from_agents
 
   def initialize(markdown)
     prefix, header, @prompt = markdown.split(/^---[ \t]*\r?$/, 3)
@@ -28,20 +28,21 @@ class Rule
     @model = config.fetch('model', nil)
     @effort = config.fetch('effort', @agent == 'codex' ? 'low' : nil)
     @action = config.fetch('action', 'commit')
-    @skip_authors = config.fetch('skip_authors', [])
+    @skip_prs_from_agents = config.fetch('skip_prs_from_agents', [])
     raise "Unknown agent #{@agent}. Expected #{AGENTS.join(', ')}" unless AGENTS.include?(@agent)
     raise "Unknown action #{@action}. Expected commit, comment" unless %w[commit comment].include?(@action)
     raise "Unknown effort #{@effort}. Expected #{EFFORTS.join(', ')}" unless @effort.nil? || EFFORTS.include?(@effort)
-    unless @skip_authors.is_a?(Array) && (@skip_authors - AGENTS).empty?
-      raise "Unknown skip_authors #{@skip_authors.inspect}. Expected a list of #{AGENTS.join(', ')}"
+    unless @skip_prs_from_agents.is_a?(Array) && (@skip_prs_from_agents - AGENTS).empty?
+      raise "Unknown skip_prs_from_agents #{@skip_prs_from_agents.inspect}. Expected a list of #{AGENTS.join(', ')}"
     end
     if config.key?('model') && !(@model.is_a?(String) && @model.match?(/\A[a-zA-Z0-9][a-zA-Z0-9._:-]*\z/))
       raise "Invalid model #{@model.inspect}. Expected a model ID such as gpt-6.3-astra, claude-opus-5-5, or gemini-4-neon"
     end
   end
 
-  def skips?(authors)
-    (@skip_authors & authors).any?
+  # The PR's agents that this rule skips.
+  def skipped_agents(pr_agents)
+    @skip_prs_from_agents & pr_agents
   end
 
   def matches?(file)

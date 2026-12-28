@@ -24,18 +24,18 @@ class RuleTest < Minitest::Test
     refute_match(/\{\w+\}/, request)
     assert_includes rule('action: comment').request('abc123', ['README.md']), 'PASS'
     assert_raises(RuntimeError) { rule('scope: both') }
-    assert_raises(RuntimeError) { rule('skip_authors: [gemini]') }
+    assert_raises(RuntimeError) { rule('skip_prs_from_agents: [gemini]') }
     assert_raises(RuntimeError) { rule('effort: extreme') }
     assert_equal 'low', rule.effort
     assert_nil rule('agent: claude').effort
   end
 
-  def test_skip_authors
-    codex = rule('skip_authors: [codex]')
-    assert codex.skips?(%w[claude codex])
-    refute codex.skips?(%w[claude])
-    refute codex.skips?([])
-    refute rule.skips?(%w[codex])
+  def test_skip_prs_from_agents
+    codex = rule('skip_prs_from_agents: [codex]')
+    assert_equal %w[codex], codex.skipped_agents(%w[claude codex])
+    assert_empty codex.skipped_agents(%w[claude])
+    assert_empty codex.skipped_agents([])
+    assert_empty rule.skipped_agents(%w[codex])
   end
 end
 

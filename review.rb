@@ -55,13 +55,14 @@ if name.empty?
   names = entries.select { |entry| entry['type'] == 'file' && entry['name'].end_with?('.md') }
                  .map { |entry| entry['name'].delete_suffix('.md') }
   commits = JSON.parse(github("#{PR}/commits?per_page=100", '--paginate', '--slurp')).flatten(1)
-  authors = pr_agents(pr, commits)
+  agents = pr_agents(pr, commits)
   puts "PR ##{pr.fetch('number')}: #{pr.fetch('title')}"
   puts "Branch: #{pr.dig('head', 'ref')}, #{commits.size} commits, #{files.size} files"
-  puts "Authors: #{authors.empty? ? 'none found' : authors.join(', ')}"
+  puts "PR from agents: #{agents.empty? ? 'none found' : agents.join(', ')}"
   matches = names.select do |id|
     rule = read_rule(id)
-    status = if rule.skips?(authors) then 'skip: author'
+    skipped = rule.skipped_agents(agents)
+    status = if skipped.any? then "skip: PR from #{skipped.join(', ')}"
              elsif files.none? { |file| rule.matches?(file) } then 'skip: no matching files'
              else 'run'
              end
