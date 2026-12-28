@@ -57,9 +57,9 @@ control flow. Preserve operational constraints.
   `model: gemini-4-neon` with `effort: medium` runs `gemini-4-neon-medium`.
 - `effort` accepts `low`, `medium`, `high`, `xhigh`, or `max`. Codex defaults
   to `low`; the other CLIs default to their own setting.
-- `skip_prs_from_agents` lists agents (`claude`, `codex`, `agy`) whose pull
-  requests the rule skips. For example, `skip_prs_from_agents: [codex]` keeps
-  a Codex rule off Codex pull requests. The workflow finds agents from the
+- `skip: {agent: [...]}` lists agents (`claude`, `codex`, `agy`) whose pull
+  requests the rule skips. One agent can be given without a list. For
+  example, `skip: {agent: codex}` keeps a Codex rule off Codex pull requests. The workflow finds agents from the
   branch prefix (`claude/`, `codex/`, `agy/`), each commit's author name
   (`Claude`, `Codex`, `Gemini`), `Co-Authored-By` trailers with those names,
   and Claude Code's PR footer. agy signs as `Gemini`. A pull request can come from

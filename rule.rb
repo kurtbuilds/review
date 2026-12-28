@@ -4,10 +4,10 @@ require 'yaml'
 require_relative 'author'
 
 class Rule
-  SETTINGS = %w[paths agent model effort action skip_prs_from_agents].freeze
+  SETTINGS = %w[paths agent model effort action skip].freeze
   EFFORTS = %w[low medium high xhigh max].freeze
 
-  attr_reader :agent, :action, :model, :effort, :skip_prs_from_agents
+  attr_reader :agent, :action, :model, :effort
 
   def initialize(markdown)
     prefix, header, @prompt = markdown.split(/^---[ \t]*\r?$/, 3)
@@ -28,12 +28,15 @@ class Rule
     @model = config.fetch('model', nil)
     @effort = config.fetch('effort', @agent == 'codex' ? 'low' : nil)
     @action = config.fetch('action', 'commit')
-    @skip_prs_from_agents = config.fetch('skip_prs_from_agents', [])
+    skip = config.fetch('skip', {})
     raise "Unknown agent #{@agent}. Expected #{AGENTS.join(', ')}" unless AGENTS.include?(@agent)
     raise "Unknown action #{@action}. Expected commit, comment" unless %w[commit comment].include?(@action)
     raise "Unknown effort #{@effort}. Expected #{EFFORTS.join(', ')}" unless @effort.nil? || EFFORTS.include?(@effort)
-    unless @skip_prs_from_agents.is_a?(Array) && (@skip_prs_from_agents - AGENTS).empty?
-      raise "Unknown skip_prs_from_agents #{@skip_prs_from_agents.inspect}. Expected a list of #{AGENTS.join(', ')}"
+    raise "Unknown skip #{skip.inspect}. Expected skip: {agent: [...]}" unless skip.is_a?(Hash) && (skip.keys - %w[agent]).empty?
+
+    @skip_agents = Array(skip.fetch('agent', []))
+    unless (@skip_agents - AGENTS).empty?
+      raise "Unknown skip agent #{(@skip_agents - AGENTS).join(', ')}. Expected #{AGENTS.join(', ')}"
     end
     if config.key?('model') && !(@model.is_a?(String) && @model.match?(/\A[a-zA-Z0-9][a-zA-Z0-9._:-]*\z/))
       raise "Invalid model #{@model.inspect}. Expected a model ID such as gpt-6.3-astra, claude-opus-5-5, or gemini-4-neon"
@@ -42,7 +45,7 @@ class Rule
 
   # The PR's agents that this rule skips.
   def skipped_agents(pr_agents)
-    @skip_prs_from_agents & pr_agents
+    @skip_agents & pr_agents
   end
 
   def matches?(file)
